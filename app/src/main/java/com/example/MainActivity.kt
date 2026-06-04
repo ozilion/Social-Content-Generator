@@ -88,6 +88,18 @@ fun SocialGeneratorScreen(
     val bentoOutline = Color(0xFFCAC4D0)
     val bentoInputBg = Color(0xFFF3EDF7)
 
+    // Account Connect Dialog visibility
+    uiState.activeConnectingAccount?.let { platform ->
+        ConnectAccountDialog(
+            platform = platform,
+            onDismiss = { viewModel.openConnectDialog(null) },
+            onConnect = { industry ->
+                viewModel.connectAccount(platform, industry)
+                Toast.makeText(context, "$platform successfully connected!", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -351,6 +363,76 @@ fun SocialGeneratorScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // ------------------ CHANNEL CONNECTORS AND INTRO ------------------
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(1.dp, RoundedCornerShape(24.dp))
+                .padding(bottom = 16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = Color.White
+            ),
+            border = androidx.compose.foundation.BorderStroke(1.dp, bentoOutline.copy(alpha = 0.4f)),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Channels Icon",
+                            tint = bentoPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Channel Integrations",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = bentoOnBg
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(bentoSecondaryContainer)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "API ACTIVE",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = bentoOnSecondaryContainer,
+                            fontSize = 8.sp
+                        )
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Establish direct COUPLED STREAMS to ingest live telemetry performance (e.g., engagement levels, viral layouts) that autonomously sculpt your subsequent OmniDraft outlines.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray,
+                    lineHeight = 16.sp
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Draw Channel List
+                uiState.connectedAccounts.forEach { acc ->
+                    BentoChannelRowItem(
+                        account = acc,
+                        onConnectClick = { viewModel.openConnectDialog(acc.platform) },
+                        onDisconnectClick = { viewModel.disconnectAccount(acc.platform) }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+
         // Error Banner
         if (uiState.error != null) {
             Card(
@@ -408,6 +490,9 @@ fun SocialGeneratorScreen(
                             onCopy = {
                                 clipboardManager.setText(AnnotatedString(uiState.postsResult!!.linkedin.text))
                                 Toast.makeText(context, "LinkedIn draft copied!", Toast.LENGTH_SHORT).show()
+                            },
+                            onRegenerate = { instructionText, regenImage ->
+                                viewModel.regeneratePlatformPost("LinkedIn", instructionText, regenImage)
                             }
                         )
 
@@ -427,11 +512,24 @@ fun SocialGeneratorScreen(
                                     onCopy = {
                                         clipboardManager.setText(AnnotatedString(uiState.postsResult!!.twitter.text))
                                         Toast.makeText(context, "Twitter draft copied!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onRegenerate = { instructionText, regenImage ->
+                                        viewModel.regeneratePlatformPost("Twitter / X", instructionText, regenImage)
                                     }
                                 )
 
-                                // Youtube Shorts analytics info card
-                                BentoYouTubeShortsCard(idea = uiState.ideaText)
+                                // Youtube Shorts dynamically generated card
+                                BentoYouTubeShortsCard(
+                                    post = uiState.postsResult!!.youtube,
+                                    onShare = { sharePost(context, "YouTube Script", uiState.postsResult!!.youtube.text) },
+                                    onCopy = {
+                                        clipboardManager.setText(AnnotatedString(uiState.postsResult!!.youtube.text))
+                                        Toast.makeText(context, "YouTube draft script copied!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onRegenerate = { instructionText, regenImage ->
+                                        viewModel.regeneratePlatformPost("YouTube", instructionText, regenImage)
+                                    }
+                                )
                             }
 
                             Column(
@@ -445,6 +543,9 @@ fun SocialGeneratorScreen(
                                     onCopy = {
                                         clipboardManager.setText(AnnotatedString(uiState.postsResult!!.instagram.text))
                                         Toast.makeText(context, "Instagram draft copied!", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onRegenerate = { instructionText, regenImage ->
+                                        viewModel.regeneratePlatformPost("Instagram", instructionText, regenImage)
                                     }
                                 )
                             }
@@ -479,10 +580,379 @@ fun SocialGeneratorScreen(
 }
 
 @Composable
+fun BentoChannelRowItem(
+    account: ConnectedAccount,
+    onConnectClick: () -> Unit,
+    onDisconnectClick: () -> Unit
+) {
+    val platformColor = when (account.platform) {
+        "LinkedIn" -> Color(0xFF0077B5)
+        "Twitter / X" -> Color(0xFF1D1B20)
+        "YouTube" -> Color(0xFFFF0000)
+        "Instagram" -> Color(0xFFE1306C)
+        else -> Color.Gray
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (account.isConnected) platformColor.copy(alpha = 0.04f) else Color(0xFFF3EDF7).copy(alpha = 0.4f))
+            .border(
+                width = 1.dp,
+                color = if (account.isConnected) platformColor.copy(alpha = 0.3f) else Color(0xFFCAC4D0).copy(alpha = 0.2f),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .padding(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(if (account.isConnected) Color(0xFF4CAF50) else Color.Gray)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = account.platform,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF1D1B20)
+                    )
+                }
+
+                if (account.isConnected) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column {
+                            Text("ENGAGED", style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, fontWeight = FontWeight.Bold), color = Color.Gray)
+                            Text(account.engagementRate, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black), color = platformColor)
+                        }
+                        Column {
+                            Text("REACH", style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, fontWeight = FontWeight.Bold), color = Color.Gray)
+                            Text(account.reachCount, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color.DarkGray)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Column {
+                        Text("PEAK CONTENT STYLE", style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp, fontWeight = FontWeight.Bold), color = Color.Gray)
+                        Text(account.topPostStyle, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 9.sp), color = Color(0xFF1D1B20))
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                         text = "Telemetry stream silent. Optimization context unavailable.",
+                         style = MaterialTheme.typography.labelSmall,
+                         color = Color.Gray,
+                         fontSize = 10.sp
+                    )
+                }
+            }
+
+            if (account.isConnected) {
+                TextButton(
+                    onClick = onDisconnectClick,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFB3261E)),
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Text("Disconnect", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                }
+            } else {
+                Button(
+                    onClick = onConnectClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = platformColor),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .height(34.dp)
+                        .align(Alignment.CenterVertically)
+                ) {
+                    Text("Connect", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConnectAccountDialog(
+    platform: String,
+    onDismiss: () -> Unit,
+    onConnect: (industry: String) -> Unit
+) {
+    var industry by remember { mutableStateOf("Tech") }
+    var devToken by remember { mutableStateOf("") }
+    
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                "Connect to $platform",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Coupling directly via OAuth scopes or API Bearer tokens extracts core creator metadata to focus localized writing models.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+                
+                OutlinedTextField(
+                    value = devToken,
+                    onValueChange = { devToken = it },
+                    label = { Text("Client ID / Bearer Key") },
+                    placeholder = { Text("sk_live_...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF6750A4),
+                        cursorColor = Color(0xFF6750A4)
+                    )
+                )
+
+                Text(
+                    text = "Select Primary Content Subdomain",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Tech", "Design", "Retail", "Finance").forEach { ind ->
+                        val isSel = industry == ind
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isSel) Color(0xFF6750A4)
+                                    else Color(0xFFE8DEF8)
+                                )
+                                .clickable { industry = ind }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = ind,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isSel) Color.White else Color(0xFF21005D),
+                                fontSize = 9.sp
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConnect(industry) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4))
+            ) {
+                Text("Ingest Channel Insights", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = Color(0xFF6750A4))
+            }
+        }
+    )
+}
+
+@Composable
+fun VariationControls(
+    post: SocialPost,
+    onRegenerate: (instruction: String, regenerateImage: Boolean) -> Unit
+) {
+    var isExpanded by remember { mutableStateOf(false) }
+    var selectedVariationKind by remember { mutableStateOf("more formal tone") }
+    var shouldRegenerateImage by remember { mutableStateOf(true) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFFF3EDF7).copy(alpha = 0.5f))
+            .padding(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { isExpanded = !isExpanded },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Regen",
+                    tint = Color(0xFF6750A4),
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Regenerate Variant",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF6750A4)
+                )
+            }
+            Icon(
+                imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (isExpanded) "Collapse" else "Expand",
+                tint = Color(0xFF6750A4),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+
+        if (isExpanded) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Alternative Tone / Format",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF1D1B20).copy(alpha = 0.6f)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "More Formal" to "more formal tone",
+                    "More Casual" to "more casual friendly tone"
+                ).forEach { (label, instr) ->
+                    val isChipSelected = selectedVariationKind == instr
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(
+                                if (isChipSelected) Color(0xFF6750A4)
+                                else Color(0xFFE8DEF8)
+                            )
+                            .clickable { selectedVariationKind = instr }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (isChipSelected) Color.White else Color(0xFF21005D),
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "More Humorous" to "more humorous and witty tone",
+                    "Slightly Different Idea" to "a slightly different formatted version of the same core idea"
+                ).forEach { (label, instr) ->
+                    val isChipSelected = selectedVariationKind == instr
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(
+                                if (isChipSelected) Color(0xFF6750A4)
+                                else Color(0xFFE8DEF8)
+                            )
+                            .clickable { selectedVariationKind = instr }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (isChipSelected) Color.White else Color(0xFF21005D),
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Checkbox to also regenerate image asset with minimum Touch Target size of 48dp
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { shouldRegenerateImage = !shouldRegenerateImage }
+                    .padding(vertical = 4.dp)
+            ) {
+                Checkbox(
+                    checked = shouldRegenerateImage,
+                    onCheckedChange = { shouldRegenerateImage = it },
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Regenerate matching canvas graphic",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF1D1B20)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (!post.imageError.isNullOrEmpty()) {
+                Text(
+                    text = post.imageError ?: "",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+
+            // Apply Button
+            Button(
+                onClick = { onRegenerate(selectedVariationKind, shouldRegenerateImage) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4)),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = "Refining Post...",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun BentoLinkedInCard(
     post: SocialPost,
     onShare: () -> Unit,
     onCopy: () -> Unit,
+    onRegenerate: (instruction: String, regenerateImage: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -611,6 +1081,9 @@ fun BentoLinkedInCard(
                     color = Color(0xFF49454F).copy(alpha = 0.6f)
                 )
             }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            VariationControls(post = post, onRegenerate = onRegenerate)
         }
     }
 }
@@ -620,6 +1093,7 @@ fun BentoTwitterCard(
     post: SocialPost,
     onShare: () -> Unit,
     onCopy: () -> Unit,
+    onRegenerate: (instruction: String, regenerateImage: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -725,6 +1199,9 @@ fun BentoTwitterCard(
                 color = Color.White.copy(alpha = 0.5f),
                 fontSize = 9.sp
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            VariationControls(post = post, onRegenerate = onRegenerate)
         }
     }
 }
@@ -734,6 +1211,7 @@ fun BentoInstagramCard(
     post: SocialPost,
     onShare: () -> Unit,
     onCopy: () -> Unit,
+    onRegenerate: (instruction: String, regenerateImage: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -851,17 +1329,23 @@ fun BentoInstagramCard(
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFFF5449)
                 )
-                Text(text = "#ecoluxe", style = tagStyle)
-                Text(text = "#design", style = tagStyle)
-                Text(text = "#strategy", style = tagStyle)
+                Text(text = "#marketing", style = tagStyle)
+                Text(text = "#aesthetic", style = tagStyle)
+                Text(text = "#socialcraft", style = tagStyle)
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            VariationControls(post = post, onRegenerate = onRegenerate)
         }
     }
 }
 
 @Composable
 fun BentoYouTubeShortsCard(
-    idea: String,
+    post: SocialPost,
+    onShare: () -> Unit,
+    onCopy: () -> Unit,
+    onRegenerate: (instruction: String, regenerateImage: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -873,15 +1357,14 @@ fun BentoYouTubeShortsCard(
         ),
         shape = RoundedCornerShape(24.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(24.dp)
@@ -896,64 +1379,70 @@ fun BentoYouTubeShortsCard(
                             modifier = Modifier.size(14.dp)
                         )
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "YouTube Shorts",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge,
                         color = Color(0xFF001D35)
                     )
                 }
+                
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                        onClick = onCopy,
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Copy text",
+                            tint = Color(0xFF001D35),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share",
+                            tint = Color(0xFF001D35),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
 
-                Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-                // Short Video Hook Recommendation Box based on the user's topic
-                Text(
-                    text = if (idea.isNotEmpty()) {
-                        "Hook: \"Wait, did you know about... ${idea.take(40)}...\" 🔥"
-                    } else {
-                        "Hook Idea: \"The structure of tomorrow, built today.\""
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
-                    lineHeight = 14.sp,
-                    color = Color(0xFF001D35)
-                )
+            // Cover/Thumbnail block portrait
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(9f / 16f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF001D35).copy(alpha = 0.05f)),
+                contentAlignment = Alignment.Center
+            ) {
+                ImageContainer(post = post, aspectRatio = 9f/16f, fallbackBg = Color(0xFFFF0000))
             }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Engagement Boost",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
-                        color = Color(0xFF001D35).copy(alpha = 0.7f)
-                    )
-                    Text(
-                        text = "+89%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Black),
-                        color = Color(0xFF001D35)
-                    )
-                }
-
-                // Small linear reach meter matching design HTML
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF001D35).copy(alpha = 0.15f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(0.72f)
-                            .background(Color(0xFF001D35))
-                    )
-                }
+            // Body text description
+            SelectionContainer {
+                Text(
+                    text = post.text,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                    color = Color(0xFF001D35),
+                    maxLines = 10,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            VariationControls(post = post, onRegenerate = onRegenerate)
         }
     }
 }
@@ -1012,8 +1501,9 @@ fun ImageContainer(
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 11.sp),
                         color = Color.White.copy(alpha = 0.9f),
                         textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
             }
@@ -1124,67 +1614,6 @@ fun BentoEmptyStateGroup() {
 }
 
 @Composable
-fun PlatformFallbackVisual(
-    platform: String,
-    imagePrompt: String,
-    aspectRatio: Float
-) {
-    val gradient = when (platform) {
-        "LinkedIn" -> Brush.verticalGradient(listOf(Color(0xFF0A66C2), Color(0xFF004182)))
-        "Twitter / X" -> Brush.verticalGradient(listOf(Color(0xFF14171A), Color(0xFF000000)))
-        "Instagram" -> Brush.linearGradient(
-            listOf(
-                Color(0xFFF91A75),
-                Color(0xFFE1306C),
-                Color(0xFFC13584),
-                Color(0xFF405DE6)
-            )
-        )
-        else -> Brush.verticalGradient(listOf(Color(0xFF673AB7), Color(0xFF512DA8)))
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(aspectRatio)
-            .background(gradient)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(
-                imageVector = Icons.Default.Star,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.8f),
-                modifier = Modifier.size(36.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Platform Art Idea",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "\"$imagePrompt\"",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.9f),
-                textAlign = TextAlign.Center,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 12.dp)
-            )
-        }
-    }
-}
-
-@Composable
 fun InstructionBoard() {
     Card(
         modifier = Modifier
@@ -1207,14 +1636,14 @@ fun InstructionBoard() {
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Multi-Channel Bento Content Suite",
+                text = "Multi-Channel Content Suite",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF21005D)
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Input any general idea, configure your branding voice, and watch OmniDraft spawn high-converting copies for LinkedIn (detailed, professional), Twitter/X (brief, direct), Instagram (visually captioned), and creative video hooks for YouTube Shorts simultaneously!",
+                text = "Input any general idea, couple client tokens to synchronize metric profiles, and spawn high-performing copies for LinkedIn, Twitter, Instagram, and YouTube Shorts simultaneously!",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFF21005D).copy(alpha = 0.8f),
                 textAlign = TextAlign.Center,
@@ -1258,4 +1687,3 @@ fun sharePost(context: Context, platform: String, content: String) {
     }
     context.startActivity(Intent.createChooser(intent, "Publish $platform Post"))
 }
-
