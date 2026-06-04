@@ -1,0 +1,6 @@
+{
+  "name": "Social Content Generator",
+  "description": "Generate curated, visual, multi-format social media posts for LinkedIn, Twitter, and Instagram tailored to custom tones.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
